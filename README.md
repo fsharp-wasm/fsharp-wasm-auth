@@ -58,7 +58,7 @@ match Pending.unseal sealingKey cookie with
 ## Where it runs (2026-12-27)
 
 - **.NET:** the 18 tests pass.
-- **WebAssembly GC:** needs a compiler with the fix of 2026-12-26 (`Result` over `unit`, `docs/STATUS.md` of fsharp-wasm); the release 0.2.3-preview does not have it.
+- **WebAssembly GC:** the 18 tests pass with the compiler's `develop` (b9b97ec). The release 0.2.3-preview does not compile it: it lacks the fix of 2026-12-26 (`Result` over `unit`, `docs/STATUS.md` of fsharp-wasm).
 - **Packages:** `FSharp.Wasm.Api`, and `Base64.decodeUrl` and `Sha256.hmac` of `FSharp.Wasm.Data`, are not in 0.2.3-preview. Until the next release, build against the latest layers (below); the `pinned` CI leg is red.
 - **Hosts:** as WebAssembly, the application also needs `Send` and `Random` from its host. A browser has both (public clients; the provider must allow the origin at its token endpoint). The module host of the server layer has neither outgoing requests nor randomness yet.
 - Tested against ports of its own, not against live accounts of the ten providers.
