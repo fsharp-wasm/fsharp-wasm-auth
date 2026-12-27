@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="src/FSharp.Wasm.Auth/FSharp.Wasm.Auth.fsproj" />
+  <Project Path="tests/FSharp.Wasm.Auth.Tests/FSharp.Wasm.Auth.Tests.fsproj" />
+  <Project Path="tests/FSharp.Wasm.Auth.WasmTests/FSharp.Wasm.Auth.WasmTests.fsproj" />
+</Solution>

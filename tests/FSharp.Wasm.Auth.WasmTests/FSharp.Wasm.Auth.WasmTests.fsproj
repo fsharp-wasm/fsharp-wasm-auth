@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>WasmTests</AssemblyName>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>preview</LangVersion>
+    <NuGetAudit>false</NuGetAudit>
+    <NoWarn>$(NoWarn);NU1900;NETSDK1188</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../FSharp.Wasm.Auth.Tests/AuthTests.fs" />
+    <Compile Include="WasmTests.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/FSharp.Wasm.Auth/FSharp.Wasm.Auth.fsproj" />
+    <PackageReference Include="Wasmecto" />
+  </ItemGroup>
+</Project>

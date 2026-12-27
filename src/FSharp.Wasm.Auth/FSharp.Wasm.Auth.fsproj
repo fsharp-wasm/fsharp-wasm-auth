@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- FSharp.Wasm.Auth: sign-in with OAuth 2.0 and OpenID Connect, and the ten providers most asked for.  Portable: no socket, no clock, no random source and no key of its own
+       (they are ports), so the same sources run under .NET and as WebAssembly GC. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>preview</LangVersion>
+    <IsPackable>true</IsPackable>
+    <Description>Sign-in with OAuth 2.0 and OpenID Connect (authorization code, PKCE, nonce, ID token validation): Google, Microsoft Entra ID, Apple, GitHub, Facebook, LinkedIn, Auth0, Okta, Amazon Cognito, Keycloak. Runs under .NET and as WebAssembly GC.</Description>
+    <PackageTags>oauth;oauth2;openid;oidc;pkce;login;auth;fsharp;webassembly;wasmgc</PackageTags>
+    <NuGetAudit>false</NuGetAudit>
+    <NoWarn>$(NoWarn);NU1900;NETSDK1188</NoWarn>
+  </PropertyGroup>
+  <!-- the base library of the platform for the WebAssembly build (collections, ...): no dll, under .NET the BCL's types are the ones -->
+  <ItemGroup>
+    <PackageReference Include="FSharp.Wasm.Core" PrivateAssets="none" ExcludeAssets="compile;runtime" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- JSON, base64 and SHA-256 are Data's; percent-encoding and the shape of an HTTP transport are Api's -->
+    <PackageReference Include="FSharp.Wasm.Data" />
+    <PackageReference Include="FSharp.Wasm.Api" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Ports.fs" />
+    <Compile Include="Wire.fs" />
+    <Compile Include="Provider.fs" />
+    <Compile Include="Flow.fs" />
+    <Compile Include="Providers.fs" />
+  </ItemGroup>
+</Project>
