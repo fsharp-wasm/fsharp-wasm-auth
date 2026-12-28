@@ -80,8 +80,8 @@ let handler =
 ## Where it runs (2026-12-28)
 
 - **.NET:** the 30 tests pass.
-- **WebAssembly GC:** the 30 tests pass with the compiler's `develop` (b9b97ec). The release 0.2.3-preview does not compile it: it lacks the fix of 2026-12-26 (`Result` over `unit`, `docs/STATUS.md` of fsharp-wasm).
-- **Packages:** `FSharp.Wasm.Api`, and `Base64.decodeUrl` and `Sha256.hmac` of `FSharp.Wasm.Data`, are not in 0.2.3-preview. Until the next release, build against the latest layers (below); the `pinned` CI leg is red.
+- **WebAssembly GC:** the 30 tests pass with the compiler 0.2.5-preview, the tool of `.config/dotnet-tools.json` (0.2.3-preview does not compile it).
+- **Packages:** what the library needs of fsharp-wasm-core came with 0.2.5-preview. `FwVersion` follows once Wasmecto is released at that version; until then build against the latest layers (below), and the `pinned` CI leg is red.
 - **Hosts:** as WebAssembly, the application also needs `Send` and `Random` from its host. A browser has both (public clients; the provider must allow the origin at its token endpoint). The module host of the server layer has neither outgoing requests nor randomness yet.
 - Tested against ports of its own, not against live accounts of the ten providers.
 
