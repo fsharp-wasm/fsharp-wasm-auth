@@ -38,10 +38,18 @@ module Claims =
         | Some(JStr "true") -> true
         | _ -> false
 
+    /// A number an int64 holds: a NumericDate, an id.  (A conversion out of range traps in WebAssembly.)
     let number (name: string) (claims: Json) : int64 option =
         match Json.field name claims with
-        | Some(JNum n) -> Some(int64 n)
+        | Some(JNum n) when abs n < 1e15 -> Some(int64 n)
         | _ -> None
+
+    /// `aud` is one text or a list of them.
+    let audiences (claims: Json) : string list =
+        match Json.field "aud" claims with
+        | Some(JStr a) -> [ a ]
+        | Some(JArr items) -> items |> List.choose (fun item -> match item with JStr a -> Some a | _ -> None)
+        | _ -> []
 
 /// Compact JSON Web Signatures (RFC 7515).
 module Jwt =
@@ -50,13 +58,45 @@ module Jwt =
     /// What is signed: header and payload, each as base64url.
     let signingInput (header: Json) (payload: Json) : string = part header + "." + part payload
 
+    /// An object whose members have one name each: two readers of a token must not see two things.
+    let private members (encoded: string) : Json option =
+        match Base64.decodeUrl encoded |> Option.bind (fun b -> Json.tryParse (Encoding.UTF8.GetString b)) with
+        | Some(JObj fields) when (fields |> List.map fst |> List.distinct).Length = fields.Length -> Some(JObj fields)
+        | _ -> None
+
     /// The claims of a token, NOT verified: only for a token that came from the token endpoint over TLS (OpenID Connect Core 3.1.3.7, rule 6).
     let unverified (token: string) : Result<Json, AuthError> =
         let parts = token.Split('.')
-        let bytes = if parts.Length = 3 then Base64.decodeUrl parts.[1] else None
-        match bytes |> Option.bind (fun b -> Json.tryParse (Encoding.UTF8.GetString b)) with
-        | Some(JObj fields) -> Ok(JObj fields)
-        | _ -> Error(Invalid "not a JSON Web Token")
+        match (if parts.Length = 3 then members parts.[1] else None) with
+        | Some claims -> Ok claims
+        | None -> Error(Invalid "not a JSON Web Token")
+
+    let private mac (key: byte[]) (signed: string) : byte[] =
+        if key.Length < 32 then invalidArg "key" "HS256 needs a key of at least 32 bytes (RFC 7518, 3.2)"
+        Sha256.hmac key (Encoding.UTF8.GetBytes signed)
+
+    /// A token signed with HS256; `typ` says what it is for.
+    let sign (key: byte[]) (typ: string) (claims: Json) : string =
+        let signed = signingInput (JObj [ "alg", JStr "HS256"; "typ", JStr typ ]) claims
+        signed + "." + Base64.encodeUrl (mac key signed)
+
+    /// Header and claims of a token that this key signed with HS256 and that needs nothing more to be understood (`crit`).
+    let verify (key: byte[]) (token: string) : Result<Json * Json, string> =
+        match token.Split('.') with
+        | [| header; payload; signature |] ->
+            // the signature first: nothing of the token is looked at before it is known to be ours
+            match Base64.decodeUrl signature with
+            | Some given when Sha256.equal given (mac key (header + "." + payload)) ->
+                match members header with
+                | Some h when Claims.text "alg" h <> Some "HS256" || (Json.field "crit" h).IsSome -> Error "Token is not HS256"
+                | Some h ->
+                    match members payload with
+                    | Some claims -> Ok(h, claims)
+                    | None -> Error "Not a token"
+                | None -> Error "Not a token"
+            | Some _ -> Error "Wrong signature"
+            | None -> Error "Not a token"
+        | _ -> Error "Not a token"
 
 module internal Http =
     /// An OAuth error (RFC 6749 5.2), or the object Facebook sends instead.  GitHub sends errors with status 200.

@@ -1,11 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- FSharp.Wasm.Auth: sign-in with OAuth 2.0 and OpenID Connect, and the ten providers most asked for.  Portable: no socket, no clock, no random source and no key of its own
+  <!-- FSharp.Wasm.Auth: sign-in with OAuth 2.0 and OpenID Connect (the ten providers most asked for), and the tokens and guard of an application's own requests.  Portable: no socket, no clock, no random source and no key of its own
        (they are ports), so the same sources run under .NET and as WebAssembly GC. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <LangVersion>preview</LangVersion>
     <IsPackable>true</IsPackable>
-    <Description>Sign-in with OAuth 2.0 and OpenID Connect (authorization code, PKCE, nonce, ID token validation): Google, Microsoft Entra ID, Apple, GitHub, Facebook, LinkedIn, Auth0, Okta, Amazon Cognito, Keycloak. Runs under .NET and as WebAssembly GC.</Description>
+    <Description>Sign-in with OAuth 2.0 and OpenID Connect (authorization code, PKCE, nonce, ID token validation): Google, Microsoft Entra ID, Apple, GitHub, Facebook, LinkedIn, Auth0, Okta, Amazon Cognito, Keycloak; capabilities, HS256 tokens and a gate for an application's own requests. Runs under .NET and as WebAssembly GC.</Description>
     <PackageTags>oauth;oauth2;openid;oidc;pkce;login;auth;fsharp;webassembly;wasmgc</PackageTags>
     <NuGetAudit>false</NuGetAudit>
     <NoWarn>$(NoWarn);NU1900;NETSDK1188</NoWarn>
@@ -22,8 +22,13 @@
   <ItemGroup>
     <Compile Include="Ports.fs" />
     <Compile Include="Wire.fs" />
+    <!-- your own requests: who a caller is, what it may, the tokens that say so -->
+    <Compile Include="Identity.fs" />
+    <Compile Include="Token.fs" />
+    <Compile Include="Gate.fs" />
+    <!-- sign-in at somebody else's -->
     <Compile Include="Provider.fs" />
-    <Compile Include="Flow.fs" />
+    <Compile Include="SignIn.fs" />
     <Compile Include="Providers.fs" />
   </ItemGroup>
 </Project>

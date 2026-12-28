@@ -77,7 +77,7 @@ module Providers =
     // ── 3. Apple ──
 
     /// Apple posts the name beside the code, on the first sign-in only.  It is not signed, so nothing else is taken from it.
-    let private appleName (callback: (string * string) list) (identity: Identity) : Identity =
+    let private appleName (callback: (string * string) list) (profile: Profile) : Profile =
         let posted =
             callback
             |> List.tryFind (fun (name, _) -> name = "user")
@@ -86,9 +86,9 @@ module Providers =
         match posted with
         | Some name ->
             match [ Claims.text "firstName" name; Claims.text "lastName" name ] |> List.choose id with
-            | [] -> identity
-            | parts -> { identity with Name = Some(String.concat " " parts) }
-        | None -> identity
+            | [] -> profile
+            | parts -> { profile with Name = Some(String.concat " " parts) }
+        | None -> profile
 
     /// The callback is a cross-site POST (`response_mode=form_post`): the cookie of the pending sign-in needs `SameSite=None; Secure`.
     let apple : Provider =
@@ -118,7 +118,7 @@ module Providers =
 
     // ── 4. GitHub ──
 
-    let private githubProfile (ports: Ports) (_: string option) (tokens: Tokens) : Step<Identity> =
+    let private githubProfile (ports: Ports) (_: string option) (tokens: Tokens) : Step<Profile> =
         let ask (path: string) =
             Http.get ports ("https://api.github.com" + path) tokens.Access
                 [ "accept", "application/vnd.github+json"; "user-agent", "fsharp-wasm-auth"; "x-github-api-version", "2022-11-28" ]
@@ -161,12 +161,12 @@ module Providers =
           Pkce = true
           TokenAuth = Body
           Logout = None
-          Complete = fun _ identity -> identity
+          Complete = fun _ profile -> profile
           Protocol = OAuth githubProfile }
 
     // ── 5. Facebook ──
 
-    let private facebookProfile (version: string) (ports: Ports) (secret: string option) (tokens: Tokens) : Step<Identity> =
+    let private facebookProfile (version: string) (ports: Ports) (secret: string option) (tokens: Tokens) : Step<Profile> =
         // the proof that the call comes from the holder of the app secret (required where the app says so)
         let proof =
             match secret with
@@ -202,7 +202,7 @@ module Providers =
           Pkce = false
           TokenAuth = Body
           Logout = None
-          Complete = fun _ identity -> identity
+          Complete = fun _ profile -> profile
           Protocol = OAuth(facebookProfile version) }
 
     let facebook : Provider = facebookAt "v27.0"

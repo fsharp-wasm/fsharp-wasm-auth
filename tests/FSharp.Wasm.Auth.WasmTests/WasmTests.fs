@@ -3,6 +3,6 @@ module FSharp.Wasm.Auth.WasmTestsMain
 
 open Wasmecto.Runner
 
-do register FSharp.Wasm.Auth.Tests.AuthTests.suites
+do register (FSharp.Wasm.Auth.Tests.SignInTests.suites @ FSharp.Wasm.Auth.Tests.AccessTests.suites)
 
 let wasmecto_run () : int = runRegistered ()

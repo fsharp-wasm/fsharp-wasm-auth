@@ -10,4 +10,4 @@ How we work is written down once, in the compiler repository: **https://github.c
 - Claims are measured and dated; answers to the maintainer are in German; code, comments and commits in English.
 - Nothing outward-facing (deploy, release, pull request, issue) without his go.
 
-This repository: sign-in with OAuth 2.0 and OpenID Connect (`FSharp.Wasm.Auth`) and the providers most asked for. Portable: network, clock, randomness and signing keys are ports, so no .NET-only API belongs in `src/`. A provider's endpoints and issuers are taken from its discovery document or its documentation, and dated.
+This repository: authentication (`FSharp.Wasm.Auth`): sign-in with OAuth 2.0 and OpenID Connect and the providers most asked for, and the identities, capabilities, tokens and gate of an application's own requests. Local accounts and roles are `FSharp.Wasm.Accounts` of fsharp-wasm-core. Portable: network, clock, randomness and signing keys are ports, so no .NET-only API belongs in `src/`. A provider's endpoints and issuers are taken from its discovery document or its documentation, and dated.

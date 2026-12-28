@@ -43,30 +43,23 @@ type Pending =
 
 [<RequireQualifiedAccess>]
 module Pending =
-    let private mac (key: byte[]) (payload: string) =
-        if key.Length < 32 then failwith "a sealing key has at least 32 bytes"
-        Sha256.hmac key (Encoding.UTF8.GetBytes payload)
+    /// Keeps a sealed pending sign-in from being taken for any other token of the same key.
+    let private kind = "pending+jwt"
 
     /// The pending sign-in as a text its owner can hold (a `HttpOnly; Secure` cookie) and cannot change.  It is signed, not encrypted.
     let seal (key: byte[]) (pending: Pending) : string =
-        let json =
+        Jwt.sign key kind (
             JObj
                 [ "p", JStr pending.Provider
                   "s", JStr pending.State
                   "n", JStr pending.Nonce
                   "v", JStr pending.Verifier
                   "e", JNum(float pending.Expires) ]
-        let payload = Base64.encodeUrl (Encoding.UTF8.GetBytes(Json.stringify json))
-        payload + "." + Base64.encodeUrl (mac key payload)
+        )
 
     let unseal (key: byte[]) (sealed': string) : Result<Pending, AuthError> =
-        let signed =
-            match sealed'.Split('.') with
-            | [| payload; signature |] when Base64.decodeUrl signature |> Option.exists (Sha256.equal (mac key payload)) ->
-                Base64.decodeUrl payload |> Option.bind (fun b -> Json.tryParse (Encoding.UTF8.GetString b))
-            | _ -> None
-        match signed with
-        | Some json ->
+        match Jwt.verify key sealed' with
+        | Ok(header, json) when Claims.text "typ" header = Some kind ->
             let text name = defaultArg (Claims.text name json) ""
             Ok
                 { Provider = text "p"
@@ -74,13 +67,13 @@ module Pending =
                   Nonce = text "n"
                   Verifier = text "v"
                   Expires = defaultArg (Claims.number "e" json) 0L }
-        | None -> Error(Forged "the pending sign-in was not sealed with this key")
+        | _ -> Error(Forged "the pending sign-in was not sealed with this key")
 
-type Session = { Identity: Identity; Tokens: Tokens }
+type SignedIn = { Profile: Profile; Tokens: Tokens }
 
 /// The authorization code flow (RFC 6749, RFC 7636, RFC 9207, OpenID Connect Core 1.0).
 [<RequireQualifiedAccess>]
-module Auth =
+module SignIn =
     /// How long a person has to sign in.
     let private lifetime = 600L
     /// How far the clocks of two machines may be apart.
@@ -155,11 +148,7 @@ module Auth =
 
     /// The rules of OpenID Connect Core 3.1.3.7 for an ID token from the token endpoint.
     let private validate (now: int64) (clientId: string) (rules: OpenIdRules) (nonce: string option) (claims: Json) : Result<unit, AuthError> =
-        let audiences =
-            match Json.field "aud" claims with
-            | Some(JStr a) -> [ a ]
-            | Some(JArr items) -> items |> List.choose (fun item -> match item with JStr a -> Some a | _ -> None)
-            | _ -> []
+        let audiences = Claims.audiences claims
         let party = Claims.text "azp" claims
         let fault =
             if not (Claims.text "iss" claims |> Option.exists rules.Issuer) then "the issuer is not the provider's"
@@ -186,7 +175,7 @@ module Auth =
             return merged
         }
 
-    let private openId (ports: Ports) (client: Client) (rules: OpenIdRules) (nonce: string) (given: Tokens) : Step<Identity> =
+    let private openId (ports: Ports) (client: Client) (rules: OpenIdRules) (nonce: string) (given: Tokens) : Step<Profile> =
         step {
             let! idToken =
                 Steps.ofResult (
@@ -202,7 +191,7 @@ module Auth =
                 match rules.UserInfo with
                 | Some url when thin -> enrich ports url given.Access claims
                 | _ -> Steps.ok claims
-            return Provider.identity client.Provider.Name (rules.EmailVerified all) all
+            return Provider.profile client.Provider.Name (rules.EmailVerified all) all
         }
 
     /// The code of a callback that answers this pending sign-in.
@@ -223,19 +212,19 @@ module Auth =
             | None, None -> Error(Invalid "the callback has no code")
 
     /// The end of a sign-in.  `callback`: the fields of the query, or of the posted form (`Form.decode`).
-    let complete (ports: Ports) (client: Client) (pending: Pending) (callback: (string * string) list) : Step<Session> =
+    let complete (ports: Ports) (client: Client) (pending: Pending) (callback: (string * string) list) : Step<SignedIn> =
         step {
             let! value = Steps.ofResult (code (ports.Now()) client pending callback)
             let verifier = if usesPkce client then [ "code_verifier", pending.Verifier ] else []
             let! given =
                 exchange ports client ([ "grant_type", "authorization_code"; "code", value; "redirect_uri", client.RedirectUri ] @ verifier)
-            let! identity =
+            let! profile =
                 match client.Provider.Protocol with
                 | OpenId rules -> openId ports client rules pending.Nonce given
-                | OAuth profile ->
+                | OAuth ask ->
                     let secret = match client.Credential with Secret s -> Some s | _ -> None
-                    profile ports secret given
-            return { Identity = client.Provider.Complete callback identity; Tokens = given }
+                    ask ports secret given
+            return { Profile = client.Provider.Complete callback profile; Tokens = given }
         }
 
     /// New tokens for a refresh token; the old one stays where the provider does not rotate it.

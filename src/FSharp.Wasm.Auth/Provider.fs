@@ -3,7 +3,7 @@ namespace FSharp.Wasm.Auth
 open FSharp.Wasm.Data
 
 /// Who signed in.  An account is (Issuer, Subject); an email is not a key, and only a verified one may join two accounts.
-type Identity =
+type Profile =
     { Provider: string
       Issuer: string
       Subject: string
@@ -52,7 +52,7 @@ type OpenIdRules =
 type Protocol =
     | OpenId of OpenIdRules
     /// Plain OAuth 2.0: who signed in is asked of an API with the access token (and the app's secret, where the API wants a proof of it).
-    | OAuth of (Ports -> string option -> Tokens -> Step<Identity>)
+    | OAuth of (Ports -> string option -> Tokens -> Step<Profile>)
 
 [<NoEquality; NoComparison>]
 type Provider =
@@ -66,8 +66,8 @@ type Provider =
       TokenAuth: TokenAuth
       /// The address that ends the session at the provider: client id, where to come back to, the ID token.
       Logout: (string -> string -> string option -> string) option
-      /// What the callback says beside the code (Apple's `user`), added to the identity.
-      Complete: (string * string) list -> Identity -> Identity
+      /// What the callback says beside the code (Apple's `user`), added to the profile.
+      Complete: (string * string) list -> Profile -> Profile
       Protocol: Protocol }
 
 [<RequireQualifiedAccess>]
@@ -82,7 +82,7 @@ module Provider =
           Pkce = true
           TokenAuth = Body
           Logout = None
-          Complete = fun _ identity -> identity
+          Complete = fun _ profile -> profile
           Protocol =
             OpenId
                 { Issuer = fun issuer -> List.contains issuer issuers
@@ -97,8 +97,8 @@ module Provider =
         | OpenId current -> { provider with Protocol = OpenId(change current) }
         | OAuth _ -> provider
 
-    /// The identity that claims with the standard names describe.
-    let identity (provider: string) (emailVerified: bool) (claims: Json) : Identity =
+    /// The profile that claims with the standard names describe.
+    let profile (provider: string) (emailVerified: bool) (claims: Json) : Profile =
         let email = Claims.text "email" claims
         let parts = [ Claims.text "given_name" claims; Claims.text "family_name" claims ] |> List.choose id
         let name =

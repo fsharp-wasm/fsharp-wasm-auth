@@ -1,5 +1,5 @@
 /// The connectors against ports of their own: what is sent, what is taken and what is refused.  Under .NET and as WebAssembly GC.
-module FSharp.Wasm.Auth.Tests.AuthTests
+module FSharp.Wasm.Auth.Tests.SignInTests
 
 open System.Text
 open Wasmecto
@@ -80,9 +80,9 @@ let private tokenAnswer (idToken: string) =
 
 /// A whole sign-in: the pending one, the callback that answers it, the provider's answers.
 let private signIn (app: Client) (extra: (string * string) list) (reply: Pending -> string -> Result<int * string, string>) =
-    let pending, _ = Auth.start silent app
+    let pending, _ = SignIn.start silent app
     let ports, sent = fake (reply pending)
-    run (Auth.complete ports app pending ([ "state", pending.State; "code", "c0de" ] @ extra)), sent
+    run (SignIn.complete ports app pending ([ "state", pending.State; "code", "c0de" ] @ extra)), sent
 
 let private signInWith (app: Client) (issuer: string) (changes: (string * Json) list) =
     signIn app [] (fun pending _ -> tokenAnswer (token (claims issuer pending.Nonce changes)))
@@ -108,35 +108,35 @@ let private openIdProviders : (Provider * string * string) list =
       Providers.keycloak "https://id.example/" "main", "https://id.example/realms/main/protocol/openid-connect/auth?", "https://id.example/realms/main" ]
 
 let flow =
-    testList "Auth.flow" [
+    testList "SignIn.flow" [
         testCase "the S256 challenge of RFC 7636, appendix B" <| fun () ->
             let octets = [| 116uy; 24uy; 223uy; 180uy; 151uy; 153uy; 224uy; 37uy; 79uy; 250uy; 96uy; 125uy; 216uy; 173uy; 187uy; 186uy; 22uy; 212uy; 37uy; 77uy; 105uy; 214uy; 191uy; 240uy; 91uy; 88uy; 5uy; 88uy; 83uy; 132uy; 141uy; 121uy |]
-            Expect.equal (Auth.challenge (Base64.encodeUrl octets)) "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM" "challenge"
+            Expect.equal (SignIn.challenge (Base64.encodeUrl octets)) "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM" "challenge"
         testCase "the authorization request: state, nonce, challenge, scopes, fresh random values" <| fun () ->
             let ports = fst (fake (fun _ -> Error "none"))
-            let pending, url = Auth.start ports (client Providers.google |> Client.scope [ "email"; "offline_access" ] |> Client.param "prompt" "consent")
+            let pending, url = SignIn.start ports (client Providers.google |> Client.scope [ "email"; "offline_access" ] |> Client.param "prompt" "consent")
             Expect.equal (field "response_type" url, field "client_id" url, field "redirect_uri" url) (Some "code", Some "app", Some redirect) "client"
             Expect.equal (field "scope" url) (Some "openid profile email offline_access") "scopes, each once"
             Expect.equal (field "state" url, field "nonce" url) (Some pending.State, Some pending.Nonce) "state and nonce"
-            Expect.equal (field "code_challenge" url, field "code_challenge_method" url) (Some(Auth.challenge pending.Verifier), Some "S256") "PKCE"
+            Expect.equal (field "code_challenge" url, field "code_challenge_method" url) (Some(SignIn.challenge pending.Verifier), Some "S256") "PKCE"
             Expect.equal (field "prompt" url) (Some "consent") "parameter"
             Expect.equal (pending.State.Length, pending.Nonce.Length, pending.Verifier.Length, pending.State <> pending.Nonce) (22, 22, 43, true) "random"
             Expect.equal pending.Expires (now + 600L) "ten minutes"
         testCase "a public client always uses PKCE and sends no secret" <| fun () ->
             let app = Client.create Providers.linkedin "app" Public redirect
-            Expect.isTrue ((field "code_challenge" (snd (Auth.start silent app))).IsSome) "challenge"
+            Expect.isTrue ((field "code_challenge" (snd (SignIn.start silent app))).IsSome) "challenge"
             let answer, sent = signInWith app "https://www.linkedin.com/oauth" []
             value answer |> ignore
             Expect.equal (field "client_secret" ("?" + sent.[0].Body), (field "code_verifier" ("?" + sent.[0].Body)).IsSome) (None, true) "body"
         testCase "each OpenID Connect provider: its address, the code exchanged, the person read" <| fun () ->
             for provider, authorize, issuer in openIdProviders do
                 let app = client provider
-                Expect.isTrue ((snd (Auth.start silent app)).StartsWith authorize) (provider.Name + ": " + authorize)
+                Expect.isTrue ((snd (SignIn.start silent app)).StartsWith authorize) (provider.Name + ": " + authorize)
                 let answer, sent = signInWith app issuer [ "tid", JStr tenant ]
-                let session = value answer
-                Expect.equal (session.Identity.Provider, session.Identity.Issuer, session.Identity.Subject) (provider.Name, issuer, "u-1") provider.Name
-                Expect.equal (session.Identity.Email, session.Identity.Name) (Some "ada@example.org", Some "Ada Lovelace") provider.Name
-                Expect.equal (session.Tokens.Access, session.Tokens.Refresh, session.Tokens.ExpiresIn) ("at", Some "rt", Some 3600) provider.Name
+                let signedIn = value answer
+                Expect.equal (signedIn.Profile.Provider, signedIn.Profile.Issuer, signedIn.Profile.Subject) (provider.Name, issuer, "u-1") provider.Name
+                Expect.equal (signedIn.Profile.Email, signedIn.Profile.Name) (Some "ada@example.org", Some "Ada Lovelace") provider.Name
+                Expect.equal (signedIn.Tokens.Access, signedIn.Tokens.Refresh, signedIn.Tokens.ExpiresIn) ("at", Some "rt", Some 3600) provider.Name
                 Expect.equal (sent.Count, sent.[0].Verb, header "content-type" sent.[0]) (1, "POST", Some "application/x-www-form-urlencoded") provider.Name
                 Expect.equal (field "grant_type" ("?" + sent.[0].Body), field "code" ("?" + sent.[0].Body)) (Some "authorization_code", Some "c0de") provider.Name
         testCase "the secret goes in the body, or in Basic authentication where the provider wants it" <| fun () ->
@@ -150,7 +150,7 @@ let flow =
                     if url.EndsWith "/userinfo" then ok [ "sub", JStr subject; "email", JStr "ada@example.org"; "name", JStr "Ada" ]
                     else tokenAnswer (token (claims "https://t.okta.com" pending.Nonce [ "email", JNull; "name", JNull ] |> List.filter (fun (_, v) -> v <> JNull))))
             let answer, sent = thin "u-1"
-            Expect.equal ((value answer).Identity.Email, header "authorization" sent.[1]) (Some "ada@example.org", Some "Bearer at") "completed"
+            Expect.equal ((value answer).Profile.Email, header "authorization" sent.[1]) (Some "ada@example.org", Some "Bearer at") "completed"
             Expect.equal (fst (thin "u-2") |> Result.map ignore) (Error(Invalid "userinfo is about somebody else")) "another subject"
     ]
 
@@ -159,7 +159,7 @@ let private refused (changes: (string * Json) list) (reason: string) =
     Expect.equal (Result.map ignore answer) (Error(Invalid("ID token: " + reason))) reason
 
 let refusals =
-    testList "Auth.refusals" [
+    testList "SignIn.refusals" [
         testCase "an ID token that is not for this sign-in" <| fun () ->
             refused [ "iss", JStr "https://evil.example" ] "the issuer is not the provider's"
             refused [ "aud", JStr "other" ] "it is for another client"
@@ -171,9 +171,9 @@ let refusals =
             refused [ "sub", JStr "" ] "it has no subject"
         testCase "a callback that does not answer this browser's request sends nothing" <| fun () ->
             let app = client Providers.google
-            let pending, _ = Auth.start silent app
+            let pending, _ = SignIn.start silent app
             let ports, sent = fake (fun _ -> Error "none")
-            let answer (p: Pending) (callback: (string * string) list) = run (Auth.complete ports app p callback) |> Result.map ignore
+            let answer (p: Pending) (callback: (string * string) list) = run (SignIn.complete ports app p callback) |> Result.map ignore
             let good = [ "state", pending.State; "code", "c" ]
             Expect.equal (answer pending [ "state", "x"; "code", "c" ]) (Error(Forged "the state is not the request's")) "state"
             Expect.equal (answer { pending with Expires = now - 1L } good) (Error(Forged "the sign-in took too long")) "age"
@@ -191,7 +191,7 @@ let refusals =
             Expect.equal (answer (Error "offline")) (Error(Unreachable "offline")) "network"
             Expect.equal (answer (ok [ "access_token", JStr "at" ])) (Error(Invalid "no id_token: is the scope `openid` asked for?")) "no ID token"
         testCase "a pending sign-in sealed for the browser comes back, or not at all" <| fun () ->
-            let pending, _ = Auth.start silent (client Providers.google)
+            let pending, _ = SignIn.start silent (client Providers.google)
             let sealed' = Pending.seal key pending
             Expect.equal (Pending.unseal key sealed') (Ok pending) "round trip"
             let other = Pending.seal (Array.create 32 8uy) pending
@@ -202,7 +202,7 @@ let refusals =
     ]
 
 let providers =
-    testList "Auth.providers" [
+    testList "SignIn.providers" [
         testCase "Microsoft: which directory may sign in, and when an email counts" <| fun () ->
             let consumers = "9188040d-6c67-4c5b-b112-36a304b66dad"
             let signIn' (who: Tenant) (tid: string) (changes: (string * Json) list) =
@@ -214,11 +214,11 @@ let providers =
             Expect.equal (admitted (Directory tenant) tenant, admitted (Directory tenant) consumers) (true, false) "one directory"
             let spoofed = fst (signInWith (client (Providers.microsoft Common)) ("https://login.microsoftonline.com/" + consumers + "/v2.0") [ "tid", JStr tenant ])
             Expect.isTrue (match spoofed with Error(Invalid _) -> true | _ -> false) "issuer and tid disagree"
-            Expect.equal (value (signIn' Common tenant [])).Identity.EmailVerified false "email_verified means nothing here"
-            Expect.equal (value (signIn' Common tenant [ "xms_edov", JBool true ])).Identity.EmailVerified true "xms_edov"
+            Expect.equal (value (signIn' Common tenant [])).Profile.EmailVerified false "email_verified means nothing here"
+            Expect.equal (value (signIn' Common tenant [ "xms_edov", JBool true ])).Profile.EmailVerified true "xms_edov"
         testCase "Google Workspace: the claim hd, not the hint" <| fun () ->
             let app = client (Providers.googleWorkspace "example.org")
-            Expect.equal (field "hd" (snd (Auth.start silent app))) (Some "example.org") "hint"
+            Expect.equal (field "hd" (snd (SignIn.start silent app))) (Some "example.org") "hint"
             Expect.isTrue (match fst (signInWith app "https://accounts.google.com" [ "hd", JStr "example.org" ]) with Ok _ -> true | _ -> false) "inside"
             Expect.equal (fst (signInWith app "https://accounts.google.com" []) |> Result.map ignore) (Error(Invalid "ID token: the account is not of example.org")) "outside"
         testCase "Apple: a signed secret for the exchange, a posted form, the name only there" <| fun () ->
@@ -227,14 +227,14 @@ let providers =
                 signed <- Encoding.UTF8.GetString data
                 Steps.ok [| 1uy; 2uy; 3uy |]
             let app = Client.create Providers.apple "com.example.web" (Providers.appleSecret "TEAM" "KID" "com.example.web" sign) redirect
-            let url = snd (Auth.start silent app)
+            let url = snd (SignIn.start silent app)
             Expect.equal (field "response_mode" url, field "scope" url, field "code_challenge" url) (Some "form_post", Some "openid name email", None) "request"
             let posted = [ "user", """{"name":{"firstName":"Grace","lastName":"Hopper"},"email":"not@trusted.example"}""" ]
             let answer, sent =
                 signIn app posted (fun pending _ ->
                     tokenAnswer (token (claims "https://appleid.apple.com" pending.Nonce [ "aud", JStr "com.example.web"; "email_verified", JStr "true" ])))
-            let identity = (value answer).Identity
-            Expect.equal (identity.Name, identity.Email, identity.EmailVerified) (Some "Grace Hopper", Some "ada@example.org", true) "name from the form, email from the token"
+            let profile = (value answer).Profile
+            Expect.equal (profile.Name, profile.Email, profile.EmailVerified) (Some "Grace Hopper", Some "ada@example.org", true) "name from the form, email from the token"
             Expect.equal (field "client_secret" ("?" + sent.[0].Body)) (Some(signed + ".AQID")) "secret"
             let secret = value (Jwt.unverified (signed + ".AQID"))
             Expect.equal (Claims.text "iss" secret, Claims.text "sub" secret, Claims.text "aud" secret) (Some "TEAM", Some "com.example.web", Some "https://appleid.apple.com") "claims"
@@ -247,10 +247,10 @@ let providers =
                     else emails)
             let answer, sent =
                 person (Ok(200, """[{"email":"a@x.org","primary":false,"verified":true},{"email":"b@x.org","primary":true,"verified":true}]"""))
-            let identity = (value answer).Identity
-            Expect.equal (identity.Subject, identity.Name, identity.Email, identity.EmailVerified) ("583231", Some "octocat", Some "b@x.org", true) "verified"
+            let profile = (value answer).Profile
+            Expect.equal (profile.Subject, profile.Name, profile.Email, profile.EmailVerified) ("583231", Some "octocat", Some "b@x.org", true) "verified"
             Expect.equal (sent.[1].Url, header "user-agent" sent.[1], header "accept" sent.[1]) ("https://api.github.com/user", Some "fsharp-wasm-auth", Some "application/vnd.github+json") "headers"
-            let other = (value (fst (person (Ok(403, """{"message":"no scope"}"""))))).Identity
+            let other = (value (fst (person (Ok(403, """{"message":"no scope"}"""))))).Profile
             Expect.equal (other.Email, other.EmailVerified) (Some "typed@example.org", false) "no list"
         testCase "Facebook: the proof of the app secret, no verified email" <| fun () ->
             let answer, sent =
@@ -258,17 +258,17 @@ let providers =
                     if url.IndexOf "/me?" >= 0 then
                         Ok(200, """{"id":"10","name":"Ada","email":"ada@example.org","picture":{"data":{"url":"https://img.example/a.jpg"}}}""")
                     else ok [ "access_token", JStr "fb" ])
-            let identity = (value answer).Identity
-            Expect.equal (identity.Subject, identity.Picture, identity.EmailVerified) ("10", Some "https://img.example/a.jpg", false) "person"
+            let profile = (value answer).Profile
+            Expect.equal (profile.Subject, profile.Picture, profile.EmailVerified) ("10", Some "https://img.example/a.jpg", false) "person"
             let proof = Sha256.toHex (Sha256.hmac (Encoding.UTF8.GetBytes "s3cret") (Encoding.UTF8.GetBytes "fb"))
             Expect.equal (field "appsecret_proof" sent.[1].Url, sent.[1].Url.StartsWith "https://graph.facebook.com/v27.0/me?") (Some proof, true) "proof"
         testCase "new tokens: the refresh token stays where it is not rotated" <| fun () ->
             let ports, sent = fake (fun _ -> ok [ "access_token", JStr "at2" ])
-            let given = value (run (Auth.refresh ports (client Providers.google) "rt1"))
+            let given = value (run (SignIn.refresh ports (client Providers.google) "rt1"))
             Expect.equal (given.Access, given.Refresh) ("at2", Some "rt1") "kept"
             Expect.equal (field "grant_type" ("?" + sent.[0].Body), field "refresh_token" ("?" + sent.[0].Body)) (Some "refresh_token", Some "rt1") "request"
         testCase "signing out at the provider" <| fun () ->
-            let out (provider: Provider) = Auth.logout (client provider) "https://app.example/" (Some "idt")
+            let out (provider: Provider) = SignIn.logout (client provider) "https://app.example/" (Some "idt")
             let back = "https%3A%2F%2Fapp.example%2F"
             Expect.equal (out (Providers.auth0 "t.auth0.com")) (Some("https://t.auth0.com/v2/logout?client_id=app&returnTo=" + back)) "auth0"
             Expect.equal (out (Providers.cognito "c.example" "eu-west-1_x")) (Some("https://c.example/logout?client_id=app&logout_uri=" + back)) "cognito"
