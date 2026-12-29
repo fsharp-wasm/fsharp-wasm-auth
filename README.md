@@ -28,7 +28,7 @@ open System.Security.Cryptography
 open FSharp.Wasm.Auth
 
 let ports =
-    { Send = FSharp.Wasm.Store.Files.Http.call                      // package FSharp.Wasm.Store.Files (after 0.2.3-preview, see below)
+    { Send = FSharp.Wasm.Store.Files.Http.call                      // package FSharp.Wasm.Store.Files
       Now = fun () -> DateTimeOffset.UtcNow.ToUnixTimeSeconds()
       Random = fun (n: int) -> RandomNumberGenerator.GetBytes n }
 
@@ -77,11 +77,11 @@ let handler =
 - **The ID token's signature is not verified.** The library takes ID tokens from the token endpoint only, over TLS, where OpenID Connect Core 3.1.3.7 (6) lets TLS stand for it. `Jwt.unverified` must not be used on a token from anywhere else.
 - **An account is `(Issuer, Subject)`.** Join two accounts by email only when `EmailVerified` is true and you trust that provider with it.
 
-## Where it runs (2026-12-28)
+## Where it runs (2026-12-29)
 
 - **.NET:** the 30 tests pass.
 - **WebAssembly GC:** the 30 tests pass with the compiler 0.2.5-preview, the tool of `.config/dotnet-tools.json` (0.2.3-preview does not compile it).
-- **Packages:** what the library needs of fsharp-wasm-core came with 0.2.5-preview. `FwVersion` follows once Wasmecto is released at that version; until then build against the latest layers (below), and the `pinned` CI leg is red.
+- **Packages:** `FwVersion` 0.2.5-preview, the release that brought what the library needs of fsharp-wasm-core.
 - **Hosts:** as WebAssembly, the application also needs `Send` and `Random` from its host. A browser has both (public clients; the provider must allow the origin at its token endpoint). The module host of the server layer has neither outgoing requests nor randomness yet.
 - Tested against ports of its own, not against live accounts of the ten providers.
 
