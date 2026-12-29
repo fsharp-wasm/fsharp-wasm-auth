@@ -80,8 +80,8 @@ let handler =
 ## Where it runs (2026-12-29)
 
 - **.NET:** the 30 tests pass.
-- **WebAssembly GC:** the 30 tests pass with the compiler 0.2.5-preview, the tool of `.config/dotnet-tools.json` (0.2.3-preview does not compile it).
-- **Packages:** `FwVersion` 0.2.5-preview, the release that brought what the library needs of fsharp-wasm-core.
+- **WebAssembly GC:** the 30 tests pass with the compiler 0.2.6-preview, the tool of `.config/dotnet-tools.json` (0.2.3-preview does not compile it).
+- **Packages:** `FwVersion` 0.2.6-preview.
 - **Hosts:** as WebAssembly, the application also needs `Send` and `Random` from its host. A browser has both (public clients; the provider must allow the origin at its token endpoint). The module host of the server layer has neither outgoing requests nor randomness yet.
 - Tested against ports of its own, not against live accounts of the ten providers.
 
