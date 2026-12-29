@@ -29,6 +29,8 @@
     <!-- sign-in at somebody else's -->
     <Compile Include="Provider.fs" />
     <Compile Include="SignIn.fs" />
+    <!-- an ID token from anywhere else: its signature too -->
+    <Compile Include="IdToken.fs" />
     <Compile Include="Providers.fs" />
   </ItemGroup>
 </Project>

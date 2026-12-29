@@ -24,6 +24,10 @@ type Ports =
       /// That many bytes of a cryptographically strong source (`RandomNumberGenerator.GetBytes`, `crypto.getRandomValues`).
       Random: int -> byte[] }
 
+/// Whether `signature` (base64url) over the text `signed` is that of the public key `jwk` (JSON) under `algorithm` (`RS256`, `ES256`): the platform's
+/// own cryptography.  `Error`: it could not be asked.  `Host.verify` in a server module, `RSA` and `ECDsa` under .NET.
+type Verify = string -> string -> string -> string -> (Result<bool, string> -> unit) -> unit
+
 /// An answer that comes to a continuation, once: a compiled module cannot wait for a promise.
 type Step<'T> = (Result<'T, AuthError> -> unit) -> unit
 

@@ -147,7 +147,7 @@ module SignIn =
             }
 
     /// The rules of OpenID Connect Core 3.1.3.7 for an ID token from the token endpoint.
-    let private validate (now: int64) (clientId: string) (rules: OpenIdRules) (nonce: string option) (claims: Json) : Result<unit, AuthError> =
+    let internal validate (now: int64) (clientId: string) (rules: OpenIdRules) (nonce: string option) (claims: Json) : Result<unit, AuthError> =
         let audiences = Claims.audiences claims
         let party = Claims.text "azp" claims
         let fault =

@@ -10,6 +10,7 @@
   <ItemGroup>
     <Compile Include="SignInTests.fs" />
     <Compile Include="AccessTests.fs" />
+    <Compile Include="VerifierTests.fs" />
     <Compile Include="Program.fs" />
   </ItemGroup>
   <ItemGroup>

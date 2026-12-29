@@ -13,7 +13,8 @@ type Tenant =
     /// One directory, by its tenant id (a GUID, not a domain name).
     | Directory of tenantId: string
 
-/// The ten.  Endpoints and issuers as the providers' discovery documents name them (read 2026-12-27).
+/// The ten.  Endpoints and issuers as the providers' discovery documents name them (read 2026-12-27).  Key sets (2026-12-29): Google, Microsoft, Apple,
+/// LinkedIn and Auth0 from their discovery documents; Okta, Cognito and Keycloak from their documentation.
 [<RequireQualifiedAccess>]
 module Providers =
     let private origin (domain: string) =
@@ -33,7 +34,8 @@ module Providers =
     /// A refresh token: `Client.param "access_type" "offline" >> Client.param "prompt" "consent"`.
     let google : Provider =
         Provider.openId "google" [ "https://accounts.google.com"; "accounts.google.com" ]
-            "https://accounts.google.com/o/oauth2/v2/auth" "https://oauth2.googleapis.com/token" (Some "https://openidconnect.googleapis.com/v1/userinfo")
+            "https://accounts.google.com/o/oauth2/v2/auth" "https://oauth2.googleapis.com/token" "https://www.googleapis.com/oauth2/v3/certs"
+            (Some "https://openidconnect.googleapis.com/v1/userinfo")
 
     /// Google for one Workspace domain: `hd` on the request is a hint to the account chooser, the claim is the proof.
     let googleWorkspace (domain: string) : Provider =
@@ -61,7 +63,7 @@ module Providers =
             | Consumers -> tid = consumerDirectory
             | Directory _ -> tid = segment
         let provider =
-            Provider.openId "microsoft" [] (host + segment + "/oauth2/v2.0/authorize") (host + segment + "/oauth2/v2.0/token") None
+            Provider.openId "microsoft" [] (host + segment + "/oauth2/v2.0/authorize") (host + segment + "/oauth2/v2.0/token") (host + segment + "/discovery/v2.0/keys") None
         { provider with
             Logout = endSession (host + segment + "/oauth2/v2.0/logout") "post_logout_redirect_uri" true }
         |> Provider.rules (fun rules ->
@@ -92,7 +94,7 @@ module Providers =
 
     /// The callback is a cross-site POST (`response_mode=form_post`): the cookie of the pending sign-in needs `SameSite=None; Secure`.
     let apple : Provider =
-        { Provider.openId "apple" [ "https://appleid.apple.com" ] "https://appleid.apple.com/auth/authorize" "https://appleid.apple.com/auth/token" None with
+        { Provider.openId "apple" [ "https://appleid.apple.com" ] "https://appleid.apple.com/auth/authorize" "https://appleid.apple.com/auth/token" "https://appleid.apple.com/auth/keys" None with
             Scopes = [ "openid"; "name"; "email" ]
             Params = [ "response_mode", "form_post" ]
             Pkce = false
@@ -212,7 +214,8 @@ module Providers =
     /// Its web flow knows neither PKCE nor the nonce: the state and the client secret are what protect it.
     let linkedin : Provider =
         { Provider.openId "linkedin" [ "https://www.linkedin.com/oauth"; "https://www.linkedin.com" ]
-              "https://www.linkedin.com/oauth/v2/authorization" "https://www.linkedin.com/oauth/v2/accessToken" (Some "https://api.linkedin.com/v2/userinfo") with
+              "https://www.linkedin.com/oauth/v2/authorization" "https://www.linkedin.com/oauth/v2/accessToken" "https://www.linkedin.com/oauth/openid/jwks"
+              (Some "https://api.linkedin.com/v2/userinfo") with
             Pkce = false }
         |> Provider.rules (fun rules -> { rules with Nonce = false })
 
@@ -221,7 +224,7 @@ module Providers =
     /// `domain`: `tenant.eu.auth0.com` or a custom domain.  For an API's access token: `Client.param "audience" …`.
     let auth0 (domain: string) : Provider =
         let url = origin domain
-        { Provider.openId "auth0" [ url + "/" ] (url + "/authorize") (url + "/oauth/token") (Some(url + "/userinfo")) with
+        { Provider.openId "auth0" [ url + "/" ] (url + "/authorize") (url + "/oauth/token") (url + "/.well-known/jwks.json") (Some(url + "/userinfo")) with
             Logout = endSession (url + "/v2/logout") "returnTo" false }
 
     // ── 8. Okta ──
@@ -233,7 +236,7 @@ module Providers =
             match server with
             | Some id -> url + "/oauth2/" + id, url + "/oauth2/" + id + "/v1"
             | None -> url, url + "/oauth2/v1"
-        { Provider.openId "okta" [ issuer ] (api + "/authorize") (api + "/token") (Some(api + "/userinfo")) with
+        { Provider.openId "okta" [ issuer ] (api + "/authorize") (api + "/token") (api + "/keys") (Some(api + "/userinfo")) with
             TokenAuth = Basic
             Logout = endSession (api + "/logout") "post_logout_redirect_uri" true }
 
@@ -244,7 +247,7 @@ module Providers =
         let url = origin domain
         let region = userPoolId.Substring(0, max 0 (userPoolId.IndexOf '_'))
         let issuer = "https://cognito-idp." + region + ".amazonaws.com/" + userPoolId
-        { Provider.openId "cognito" [ issuer ] (url + "/oauth2/authorize") (url + "/oauth2/token") (Some(url + "/oauth2/userInfo")) with
+        { Provider.openId "cognito" [ issuer ] (url + "/oauth2/authorize") (url + "/oauth2/token") (issuer + "/.well-known/jwks.json") (Some(url + "/oauth2/userInfo")) with
             TokenAuth = Basic
             Logout = endSession (url + "/logout") "logout_uri" false }
 
@@ -253,5 +256,5 @@ module Providers =
     let keycloak (baseUrl: string) (realm: string) : Provider =
         let issuer = origin baseUrl + "/realms/" + Url.encode realm
         let api = issuer + "/protocol/openid-connect"
-        { Provider.openId "keycloak" [ issuer ] (api + "/auth") (api + "/token") (Some(api + "/userinfo")) with
+        { Provider.openId "keycloak" [ issuer ] (api + "/auth") (api + "/token") (api + "/certs") (Some(api + "/userinfo")) with
             Logout = endSession (api + "/logout") "post_logout_redirect_uri" true }

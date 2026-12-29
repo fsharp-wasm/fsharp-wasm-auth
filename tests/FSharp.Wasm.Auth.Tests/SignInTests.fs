@@ -279,4 +279,115 @@ let providers =
             Expect.equal (Form.encode [ "a b", "&=+é" ]) "a%20b=%26%3D%2B%C3%A9" "encoded"
     ]
 
-let suites : Test list = [ flow; refusals; providers ]
+// ── an ID token from somewhere else: the signature, the keys, then the claims ──
+
+/// A key of a set as a provider lists it; `n` of 256 bytes is the least RSA key that counts.
+let private rsa (kid: string) (more: (string * Json) list) =
+    JObj([ "kty", JStr "RSA"; "kid", JStr kid; "n", JStr(Base64.encodeUrl (Array.create 256 1uy)); "e", JStr "AQAB" ] @ more)
+
+/// A network that publishes `published.Value` as the key set, a clock that can be moved, and a verifier that says `answer.Value`.
+type private Provided() =
+    let published = ref [ rsa "k1" [] ]
+    let clock = ref now
+    let answer : Result<bool, string> ref = ref (Ok true)
+    let fetched = ResizeArray<string>()
+    let asked = ResizeArray<string * string * string * string>()
+    let keys = SigningKeys()
+    member _.Published = published
+    member _.Clock = clock
+    member _.Answer = answer
+    member _.Fetched = fetched
+    member _.Asked = asked
+    member _.Verify(app: Client, nonce: string option, token: string) : Result<Profile, AuthError> =
+        let ports =
+            { silent with
+                Send =
+                    fun _ url _ _ k ->
+                        fetched.Add url
+                        k (ok [ "keys", JArr published.Value ])
+                Now = fun () -> clock.Value }
+        let verify : Verify =
+            fun algorithm jwk signed signature k ->
+                asked.Add((algorithm, jwk, signed, signature))
+                k answer.Value
+        run (IdToken.verify ports verify keys app nonce token)
+
+let private idToken (header: (string * Json) list) (changes: (string * Json) list) =
+    Jwt.signingInput (JObj header) (JObj(claims "https://accounts.google.com" "n-1" changes)) + ".c2ln"
+
+let private signedBy (kid: string) = idToken [ "alg", JStr "RS256"; "kid", JStr kid ] []
+
+let private refusedAs (reason: string) (result: Result<Profile, AuthError>) =
+    match result with
+    | Error(Invalid given) -> Expect.equal given reason "reason"
+    | Error e -> failwith (describe e)
+    | Ok _ -> failwith ("accepted, expected: " + reason)
+
+let signatures =
+    testList "ID tokens from elsewhere" [
+        testCase "a good one: the provider's key is asked about exactly what was signed" <| fun () ->
+            let p = Provided()
+            let token = signedBy "k1"
+            let profile = value (p.Verify(client Providers.google, Some "n-1", token))
+            Expect.equal (profile.Subject, profile.Email, profile.EmailVerified) ("u-1", Some "ada@example.org", true) "person"
+            Expect.equal (List.ofSeq p.Fetched) [ "https://www.googleapis.com/oauth2/v3/certs" ] "the provider's keys"
+            let algorithm, jwk, signed, signature = p.Asked.[0]
+            Expect.equal (algorithm, signed + "." + signature) ("RS256", token) "what was asked"
+            Expect.equal (Json.tryParse jwk) (Some(rsa "k1" [])) "the key"
+        testCase "a signature that does not hold, or cannot be checked: nothing is believed" <| fun () ->
+            let p = Provided()
+            p.Answer.Value <- Ok false
+            refusedAs "ID token: the signature is not the provider's" (p.Verify(client Providers.google, None, signedBy "k1"))
+            p.Answer.Value <- Error "no crypto here"
+            refusedAs "ID token: the signature could not be checked: no crypto here" (p.Verify(client Providers.google, None, signedBy "k1"))
+        testCase "the token chooses no algorithm: none, HS256, ES256 and crit are refused before anything is asked" <| fun () ->
+            let p = Provided()
+            let headers =
+                [ [ "alg", JStr "none" ]; [ "alg", JStr "HS256" ]; [ "alg", JStr "ES256" ]; []
+                  [ "alg", JStr "RS256"; "crit", JArr [ JStr "exp" ] ] ]
+            for header in headers do
+                refusedAs "ID token: not signed the way the provider signs" (p.Verify(client Providers.google, None, idToken header []))
+            Expect.equal (p.Fetched.Count, p.Asked.Count) (0, 0) "nothing asked"
+        testCase "the claims count after the signature: another audience, another nonce" <| fun () ->
+            let p = Provided()
+            let token = idToken [ "alg", JStr "RS256"; "kid", JStr "k1" ] [ "aud", JStr "other" ]
+            refusedAs "ID token: it is for another client" (p.Verify(client Providers.google, None, token))
+            refusedAs "ID token: the nonce is not the request's" (p.Verify(client Providers.google, Some "n-2", signedBy "k1"))
+        testCase "keys are kept a day; an unknown one fetches again, but not within a minute" <| fun () ->
+            let p = Provided()
+            let app = client Providers.google
+            let after (seconds: int64) = p.Clock.Value <- p.Clock.Value + seconds
+            let fresh (kid: string) =
+                idToken [ "alg", JStr "RS256"; "kid", JStr kid ] [ "exp", JNum(float (p.Clock.Value + 300L)) ]
+            value (p.Verify(app, None, fresh "k1")) |> ignore
+            value (p.Verify(app, None, fresh "k1")) |> ignore
+            Expect.equal p.Fetched.Count 1 "kept"
+            p.Published.Value <- [ rsa "k2" [] ]
+            after 59L
+            refusedAs "ID token: the provider has no such key" (p.Verify(app, None, fresh "k2"))
+            Expect.equal p.Fetched.Count 1 "not within a minute"
+            after 1L
+            value (p.Verify(app, None, fresh "k2")) |> ignore
+            Expect.equal p.Fetched.Count 2 "rotated"
+            after 86400L
+            value (p.Verify(app, None, fresh "k2")) |> ignore
+            Expect.equal p.Fetched.Count 3 "a day old"
+        testCase "keys that do not fit: for encryption, another algorithm, too small, another kind" <| fun () ->
+            let small = JObj [ "kty", JStr "RSA"; "kid", JStr "k1"; "n", JStr(Base64.encodeUrl (Array.create 128 1uy)); "e", JStr "AQAB" ]
+            let unfit = [ rsa "k1" [ "use", JStr "enc" ]; rsa "k1" [ "alg", JStr "RS512" ]; small; JObj [ "kty", JStr "oct"; "kid", JStr "k1" ] ]
+            for key in unfit do
+                let p = Provided()
+                p.Published.Value <- [ key ]
+                refusedAs "ID token: the provider has no such key" (p.Verify(client Providers.google, None, signedBy "k1"))
+        testCase "no key named: the only one, not one of two" <| fun () ->
+            let p = Provided()
+            let token = idToken [ "alg", JStr "RS256" ] []
+            value (p.Verify(client Providers.google, None, token)) |> ignore
+            let two = Provided()
+            two.Published.Value <- [ rsa "k1" []; rsa "k2" [] ]
+            refusedAs "ID token: it names no key and the provider has several" (two.Verify(client Providers.google, None, token))
+        testCase "a provider without ID tokens" <| fun () ->
+            refusedAs "github gives no ID token" (Provided().Verify(client Providers.github, None, signedBy "k1"))
+    ]
+
+let suites : Test list = [ flow; refusals; providers; signatures ]
