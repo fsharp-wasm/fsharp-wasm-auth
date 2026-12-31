@@ -132,6 +132,10 @@ The identities, capabilities, tokens and middleware of fsharp-wasm-backend are h
 
 Left out: `SimpleTokenProvider` (unsigned tokens), `TokenStrategy.Paseto` (never implemented) and the `Requires…`, `Anonymous` and `NoTrace` attributes (nothing read them). `PatchFilter` and `SecureSubscription` stay in the backend: they filter GGBP patches, a layer above this one.
 
+## Encrypted data
+
+Signing in gives no key to decrypt with; how this library relates to the key layers: [docs/key-access.md](docs/key-access.md).
+
 ## License
 
 [Apache License 2.0](LICENSE); see [NOTICE](NOTICE).
