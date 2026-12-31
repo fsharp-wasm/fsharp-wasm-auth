@@ -1,6 +1,6 @@
 # fsharp-wasm-auth
 
-**Authentication in F#, under .NET and as WebAssembly GC from the same sources.** Sign-in at somebody else's with OAuth 2.0 and OpenID Connect (authorization code flow only, with PKCE, state and nonce; ten providers ready, any other in one line), and for an application's own requests: identities, capabilities, HS256 tokens and a gate before its handlers.
+**Authentication in F#, under .NET and as WebAssembly GC from the same sources.** Sign-in at somebody else's with OAuth 2.0 and OpenID Connect (authorization code flow only, with PKCE, state and nonce; ten providers ready, any other in one line), and for an application's own requests: identities, capabilities, HS256 tokens and a gate before its handlers. ID tokens handed in from elsewhere are verified against the provider's keys (RS256, ES256).
 
 ## Providers
 
@@ -16,7 +16,7 @@
 | Okta | `Providers.okta "tenant.okta.com" (Some "default")` | OpenID Connect | `None`: the org authorization server |
 | Amazon Cognito | `Providers.cognito "<login domain>" "eu-central-1_AbCdEf"` | OpenID Connect | |
 | Keycloak | `Providers.keycloak "https://id.example" "realm"` | OpenID Connect | |
-| any other | `Provider.openId name issuers authorize token userInfo` | OpenID Connect | |
+| any other | `Provider.openId name issuers authorize token keys userInfo` | OpenID Connect | `keys`: its `jwks_uri` |
 
 ## Use
 
@@ -51,6 +51,23 @@ match Pending.unseal sealingKey cookie with
 
 `SignIn.refresh` gets new tokens, `SignIn.logout` gives the provider's sign-out address. Apple's signer under .NET: `fun data -> Steps.ok (ecdsa.SignData(data, HashAlgorithmName.SHA256))`, with `ecdsa.ImportFromPem` of the `.p8` key.
 
+## An ID token from somewhere else
+
+A native application or another service hands one in: its signature is checked against the keys the provider publishes, then the rules above.
+
+```fsharp
+let keys = SigningKeys()                                  // one for as long as the application runs
+let mobile = Client.create Providers.google mobileClientId Public "com.example.app:/callback"
+
+IdToken.verify ports verify keys mobile (Some nonce) idToken (function
+    | Ok profile -> welcome profile
+    | Error error -> refuse error)
+```
+
+`verify` is the platform's cryptography (`Verify`), the library brings none of its own: in a server module `Host.verify` of `FSharp.Wasm.Server.Host` (the release after 0.2.6-preview), under .NET `RSA` / `ECDsa`
+as [VerifierTests.fs](tests/FSharp.Wasm.Auth.Tests/VerifierTests.fs) does it. The provider's rules name the algorithms (`RS256` by default) and where the keys are; the token chooses neither. A key set is kept a
+day, and an unknown key fetches it again at most once a minute.
+
 ## Your own requests
 
 After the sign-in the application issues a token of its own and asks for it on every request. Headers are name and value, so the gate stands before the handlers of any host:
@@ -74,15 +91,15 @@ let handler =
 
 - Checked: `state`, the age and the provider of the pending sign-in, `iss` of the callback (RFC 9207), and of the ID token `iss`, `aud`, `azp`, `exp`, `nbf`, `nonce`, `sub`; `sub` of userinfo.
 - Of an own token: the HS256 signature first, then `alg`, `crit`, one member a name, `sub`, `exp`, `nbf`, and `iss` and `aud` where configured.
-- **The ID token's signature is not verified.** The library takes ID tokens from the token endpoint only, over TLS, where OpenID Connect Core 3.1.3.7 (6) lets TLS stand for it. `Jwt.unverified` must not be used on a token from anywhere else.
+- **In a sign-in, the ID token's signature is not checked:** it comes from the token endpoint over TLS, where OpenID Connect Core 3.1.3.7 (6) lets TLS stand for it. A token from anywhere else goes through `IdToken.verify`, never through `Jwt.unverified`.
 - **An account is `(Issuer, Subject)`.** Join two accounts by email only when `EmailVerified` is true and you trust that provider with it.
 
 ## Where it runs (2026-12-29)
 
-- **.NET:** the 30 tests pass.
-- **WebAssembly GC:** the 30 tests pass with the compiler 0.2.5-preview, the tool of `.config/dotnet-tools.json` (0.2.3-preview does not compile it).
-- **Packages:** `FwVersion` 0.2.5-preview, the release that brought what the library needs of fsharp-wasm-core.
-- **Hosts:** as WebAssembly, the application also needs `Send` and `Random` from its host. A browser has both (public clients; the provider must allow the origin at its token endpoint). The module host of the server layer has neither outgoing requests nor randomness yet.
+- **.NET:** the 41 tests pass.
+- **WebAssembly GC:** the 38 tests pass (the three with real keys are .NET only) with the compiler 0.2.6-preview, the tool of `.config/dotnet-tools.json` (0.2.3-preview does not compile it).
+- **Packages:** `FwVersion` 0.2.6-preview.
+- **Hosts:** as WebAssembly, the application also needs `Send` and `Random` from its host. A browser has both (public clients; the provider must allow the origin at its token endpoint). A server module has both with `FSharp.Wasm.Server.Host` 0.2.6-preview: `{ Send = Host.send; Now = …; Random = Host.random }`.
 - Tested against ports of its own, not against live accounts of the ten providers.
 
 ## Build and test
@@ -114,6 +131,10 @@ The identities, capabilities, tokens and middleware of fsharp-wasm-backend are h
 | `CacheTokens = true` | `TokenCache(now).Around provider` |
 
 Left out: `SimpleTokenProvider` (unsigned tokens), `TokenStrategy.Paseto` (never implemented) and the `Requires…`, `Anonymous` and `NoTrace` attributes (nothing read them). `PatchFilter` and `SecureSubscription` stay in the backend: they filter GGBP patches, a layer above this one.
+
+## Encrypted data
+
+Signing in gives no key to decrypt with; how this library relates to the key layers: [docs/key-access.md](docs/key-access.md).
 
 ## License
 

@@ -64,12 +64,24 @@ module Jwt =
         | Some(JObj fields) when (fields |> List.map fst |> List.distinct).Length = fields.Length -> Some(JObj fields)
         | _ -> None
 
+    let private malformed : AuthError = Invalid "not a JSON Web Token"
+
     /// The claims of a token, NOT verified: only for a token that came from the token endpoint over TLS (OpenID Connect Core 3.1.3.7, rule 6).
+    /// A token from anywhere else goes through `IdToken.verify`.
     let unverified (token: string) : Result<Json, AuthError> =
         let parts = token.Split('.')
         match (if parts.Length = 3 then members parts.[1] else None) with
         | Some claims -> Ok claims
-        | None -> Error(Invalid "not a JSON Web Token")
+        | None -> Error malformed
+
+    /// A token taken apart and NOT verified: header, claims, what was signed, the signature.
+    let internal split (token: string) : Result<Json * Json * string * string, AuthError> =
+        match token.Split('.') with
+        | [| header; payload; signature |] ->
+            match members header, members payload with
+            | Some h, Some claims -> Ok(h, claims, header + "." + payload, signature)
+            | _ -> Error malformed
+        | _ -> Error malformed
 
     let private mac (key: byte[]) (signed: string) : byte[] =
         if key.Length < 32 then invalidArg "key" "HS256 needs a key of at least 32 bytes (RFC 7518, 3.2)"

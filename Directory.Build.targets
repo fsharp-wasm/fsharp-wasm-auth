@@ -1,6 +1,6 @@
 <Project>
   <!-- The platform's packages come at one version, FwVersion: a project names a package and no version.  The latest state of the layers instead: bash <fsharp-wasm-core>/tools/fw/latest.sh. -->
-  <PropertyGroup><FwVersion Condition="'$(FwVersion)' == ''">0.2.5-preview</FwVersion></PropertyGroup>
+  <PropertyGroup><FwVersion Condition="'$(FwVersion)' == ''">0.2.6-preview</FwVersion></PropertyGroup>
   <ItemGroup>
     <PackageReference Update="FSharp.Wasm.*;Wasmecto" Version="$(FwVersion)" />
   </ItemGroup>

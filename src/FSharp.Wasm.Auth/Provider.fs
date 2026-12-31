@@ -46,6 +46,9 @@ type OpenIdRules =
       EmailVerified: Json -> bool
       /// Whether the ID token echoes the nonce of the request.
       Nonce: bool
+      /// Where the provider publishes the keys its ID tokens are signed with (`jwks_uri`), and the algorithms taken from it: what `IdToken.verify` goes by.
+      Keys: string
+      Algorithms: string list
       UserInfo: string option }
 
 [<NoEquality; NoComparison>]
@@ -73,7 +76,7 @@ type Provider =
 [<RequireQualifiedAccess>]
 module Provider =
     /// Any OpenID Connect provider: `issuers` and the endpoints of its discovery document.
-    let openId (name: string) (issuers: string list) (authorize: string) (token: string) (userInfo: string option) : Provider =
+    let openId (name: string) (issuers: string list) (authorize: string) (token: string) (keys: string) (userInfo: string option) : Provider =
         { Name = name
           Authorize = authorize
           Token = token
@@ -89,6 +92,8 @@ module Provider =
                   Check = fun _ -> Ok()
                   EmailVerified = Claims.flag "email_verified"
                   Nonce = true
+                  Keys = keys
+                  Algorithms = [ "RS256" ]
                   UserInfo = userInfo } }
 
     /// The provider with other OpenID Connect rules; a plain OAuth provider stays as it is.
