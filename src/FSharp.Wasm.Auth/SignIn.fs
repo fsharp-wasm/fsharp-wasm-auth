@@ -211,7 +211,7 @@ module SignIn =
             | None, Some value -> Ok value
             | None, None -> Error(Invalid "the callback has no code")
 
-    /// The end of a sign-in.  `callback`: the fields of the query, or of the posted form (`Form.decode`).
+    /// The end of a sign-in.  `callback`: the fields of the query, or of the posted form (`Form.decode` of `FSharp.Wasm.Api`).
     let complete (ports: Ports) (client: Client) (pending: Pending) (callback: (string * string) list) : Step<SignedIn> =
         step {
             let! value = Steps.ofResult (code (ports.Now()) client pending callback)

@@ -4,6 +4,7 @@ module FSharp.Wasm.Auth.Tests.SignInTests
 open System.Text
 open Wasmecto
 open FSharp.Wasm.Data
+open FSharp.Wasm.Api
 open FSharp.Wasm.Auth
 
 let private now = 1_800_000_000L
