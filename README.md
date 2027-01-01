@@ -20,11 +20,16 @@
 
 ## Use
 
+```bash
+dotnet add package FSharp.Wasm.Auth --version 0.2.8-preview
+```
+
 The library opens no socket, reads no clock and draws no random numbers: the application brings them (`Ports`). Under .NET:
 
 ```fsharp
 open System
 open System.Security.Cryptography
+open FSharp.Wasm.Api                                            // Form: the fields of a callback
 open FSharp.Wasm.Auth
 
 let ports =
@@ -64,7 +69,7 @@ IdToken.verify ports verify keys mobile (Some nonce) idToken (function
     | Error error -> refuse error)
 ```
 
-`verify` is the platform's cryptography (`Verify`), the library brings none of its own: in a server module `Host.verify` of `FSharp.Wasm.Server.Host` (the release after 0.2.6-preview), under .NET `RSA` / `ECDsa`
+`verify` is the platform's cryptography (`Verify`), the library brings none of its own: in a server module `Host.verify` of `FSharp.Wasm.Server.Host` (0.2.8-preview), under .NET `RSA` / `ECDsa`
 as [VerifierTests.fs](tests/FSharp.Wasm.Auth.Tests/VerifierTests.fs) does it. The provider's rules name the algorithms (`RS256` by default) and where the keys are; the token chooses neither. A key set is kept a
 day, and an unknown key fetches it again at most once a minute.
 
@@ -94,12 +99,12 @@ let handler =
 - **In a sign-in, the ID token's signature is not checked:** it comes from the token endpoint over TLS, where OpenID Connect Core 3.1.3.7 (6) lets TLS stand for it. A token from anywhere else goes through `IdToken.verify`, never through `Jwt.unverified`.
 - **An account is `(Issuer, Subject)`.** Join two accounts by email only when `EmailVerified` is true and you trust that provider with it.
 
-## Where it runs (2026-12-29)
+## Where it runs (2027-01-01)
 
 - **.NET:** the 41 tests pass.
-- **WebAssembly GC:** the 38 tests pass (the three with real keys are .NET only) with the compiler 0.2.6-preview, the tool of `.config/dotnet-tools.json` (0.2.3-preview does not compile it).
-- **Packages:** `FwVersion` 0.2.6-preview.
-- **Hosts:** as WebAssembly, the application also needs `Send` and `Random` from its host. A browser has both (public clients; the provider must allow the origin at its token endpoint). A server module has both with `FSharp.Wasm.Server.Host` 0.2.6-preview: `{ Send = Host.send; Now = …; Random = Host.random }`.
+- **WebAssembly GC:** the 38 tests pass (the three with real keys are .NET only) with the compiler 0.2.8-preview, the tool of `.config/dotnet-tools.json` (0.2.3-preview does not compile it).
+- **Packages:** `FwVersion` 0.2.8-preview.
+- **Hosts:** as WebAssembly, the application also needs `Send` and `Random` from its host. A browser has both (public clients; the provider must allow the origin at its token endpoint). A server module has both with `FSharp.Wasm.Server.Host` 0.2.8-preview: `{ Send = Host.send; Now = …; Random = Host.random }`.
 - Tested against ports of its own, not against live accounts of the ten providers.
 
 ## Build and test
@@ -118,7 +123,7 @@ FSHARP_WASM_DIR=../fsharp-wasm bash build/test.sh wasm
 
 ## From the backend's `FSharp.Wasm.Auth` (merged 2026-12-28)
 
-The identities, capabilities, tokens and middleware of fsharp-wasm-backend are here now, portable. The backend's project stays until this package is released. What changed:
+The identities, capabilities, tokens and middleware of fsharp-wasm-backend are here now, portable. The backend's project goes now that this package exists (fsharp-wasm-backend#14). What changed:
 
 | there | here |
 |---|---|

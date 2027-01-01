@@ -2,7 +2,12 @@
 
 ## [Unreleased]
 
+## [0.2.8-preview] - 2027-01-01
+
+The first release of the package.
+
 ### Added
+- 2027-01-01: platform libraries and compiler 0.2.8-preview; `Form` (urlencoded fields) moved to `FSharp.Wasm.Api`: `open FSharp.Wasm.Api` to decode a callback.
 - 2026-12-29: **`IdToken.verify`** for ID tokens that did not come from the token endpoint: the signature against the provider's key set (`SigningKeys`: kept a day, refetched for an unknown key at most once a
   minute), then the claims. The cryptography is the platform's (the `Verify` port). Breaking: `Provider.openId` takes the key set's address, `OpenIdRules` has `Keys` and `Algorithms`.
 - 2026-12-29: platform libraries and compiler 0.2.6-preview.

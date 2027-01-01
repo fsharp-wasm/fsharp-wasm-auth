@@ -4,26 +4,6 @@ open System.Text
 open FSharp.Wasm.Api
 open FSharp.Wasm.Data
 
-/// `application/x-www-form-urlencoded`: queries, form bodies and callbacks.
-module Form =
-    let encode (fields: (string * string) list) : string =
-        fields |> List.map (fun (name, value) -> Url.encode name + "=" + Url.encode value) |> String.concat "&"
-
-    /// The fields of a query (with or without its `?`) or of a form body: how a callback arrives.
-    let decode (text: string) : (string * string) list =
-        let part (s: string) = Url.decode (s.Replace("+", " "))
-        let body = if text.StartsWith "?" then text.Substring 1 else text
-        body.Split('&')
-        |> Array.filter (fun pair -> pair <> "")
-        |> Array.map (fun pair ->
-            let at = pair.IndexOf '='
-            if at < 0 then part pair, "" else part (pair.Substring(0, at)), part (pair.Substring(at + 1)))
-        |> List.ofArray
-
-    /// The address with the fields as its query.
-    let query (url: string) (fields: (string * string) list) : string =
-        url + (if url.IndexOf '?' < 0 then "?" else "&") + encode fields
-
 /// Reading what a provider says: claims of a token, fields of an answer.
 module Claims =
     let text (name: string) (claims: Json) : string option =
