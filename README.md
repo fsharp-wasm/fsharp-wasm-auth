@@ -21,7 +21,7 @@
 ## Use
 
 ```bash
-dotnet add package FSharp.Wasm.Auth --version 0.2.10-preview
+dotnet add package FSharp.Wasm.Auth --version 0.2.12-preview
 ```
 
 The library opens no socket, reads no clock and draws no random numbers: the application brings them (`Ports`). Under .NET:
@@ -102,9 +102,9 @@ let handler =
 ## Where it runs (2027-01-02)
 
 - **.NET:** the 41 tests pass.
-- **WebAssembly GC:** the 38 tests pass (the three with real keys are .NET only) with the compiler 0.2.10-preview, the tool of `.config/dotnet-tools.json` (0.2.3-preview does not compile it).
-- **Packages:** `FwVersion` 0.2.10-preview.
-- **Hosts:** as WebAssembly, the application also needs `Send` and `Random` from its host. A browser has both (public clients; the provider must allow the origin at its token endpoint). A server module has both with `FSharp.Wasm.Server.Host` 0.2.10-preview: `{ Send = Host.send; Now = …; Random = Host.random }`.
+- **WebAssembly GC:** the 38 tests pass (the three with real keys are .NET only) with the compiler 0.2.12-preview, the tool of `.config/dotnet-tools.json` (0.2.3-preview does not compile it).
+- **Packages:** `FwVersion` 0.2.12-preview.
+- **Hosts:** as WebAssembly, the application also needs `Send` and `Random` from its host. A browser has both (public clients; the provider must allow the origin at its token endpoint). A server module has both with `FSharp.Wasm.Server.Host` 0.2.12-preview: `{ Send = Host.send; Now = …; Random = Host.random }`.
 - Tested against ports of its own, not against live accounts of the ten providers.
 
 ## Build and test
