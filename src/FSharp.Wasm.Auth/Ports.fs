@@ -28,6 +28,13 @@ type Ports =
 /// own cryptography.  `Error`: it could not be asked.  `Host.verify` in a server module, `RSA` and `ECDsa` under .NET.
 type Verify = string -> string -> string -> string -> (Result<bool, string> -> unit) -> unit
 
+/// The HS256 signature (base64url) of the application's own key over a text, made where the key is: `Host.secretSign name sealedKey` in a server module,
+/// `Hmac256.signer` of `FSharp.Wasm.Secrets` under .NET.  The key does not come here.
+type Sign = string -> (Result<string, string> -> unit) -> unit
+
+/// Whether a signature (second) is that of the application's own key over a text (first): `Host.secretVerify name sealedKey`.
+type Check = string -> string -> (Result<bool, string> -> unit) -> unit
+
 /// An answer that comes to a continuation, once: a compiled module cannot wait for a promise.
 type Step<'T> = (Result<'T, AuthError> -> unit) -> unit
 

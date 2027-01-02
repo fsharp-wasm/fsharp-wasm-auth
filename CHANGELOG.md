@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+- 2027-01-02: tokens of an application that does not hold its key (fsharp-wasm-core#57): `Token.issue` and `Token.validate` over `Sign` and `Check` (`Host.secretSign` and `Host.secretVerify` of a server
+  module), `Gate.authorizeThen` for a check that answers later, and `Gate.unkeyed`.  The tokens are those of `JwtTokenProvider`.
+
 ## [0.2.12-preview] - 2027-01-02
 
 The same package on the platform's 0.2.12-preview, so that an application names one version for all of the platform.

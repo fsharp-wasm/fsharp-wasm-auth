@@ -73,6 +73,21 @@ IdToken.verify ports verify keys mobile (Some nonce) idToken (function
 as [VerifierTests.fs](tests/FSharp.Wasm.Auth.Tests/VerifierTests.fs) does it. The provider's rules name the algorithms (`RS256` by default) and where the keys are; the token chooses neither. A key set is kept a
 day, and an unknown key fetches it again at most once a minute.
 
+## Tokens of your own, with the key elsewhere
+
+`JwtTokenProvider` takes the key.  An application whose host keeps it sealed (fsharp-wasm-core `docs/sealing.md`) issues and checks the same tokens without ever having it:
+
+```fsharp
+let name = SecretName.forSigning "jwt"                       // the sealed key in the store: Host.seal name value
+
+Token.issue (Host.secretSign name stored) (Some "me") None payload (function Ok token -> ... | Error why -> ...)
+
+let gate = Gate.unkeyed |> Gate.require (HasRole "admin")    // bearer; the check below stands for a provider
+Gate.authorizeThen (Token.validate (Host.secretVerify name stored) (Some "me") None now) gate req.Headers (function
+    | Ok caller -> ...
+    | Error refusal -> ...)                                  // 401 or 403, as `Gate.authorize`
+```
+
 ## Your own requests
 
 After the sign-in the application issues a token of its own and asks for it on every request. Headers are name and value, so the gate stands before the handlers of any host:

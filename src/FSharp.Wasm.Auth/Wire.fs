@@ -67,28 +67,55 @@ module Jwt =
         if key.Length < 32 then invalidArg "key" "HS256 needs a key of at least 32 bytes (RFC 7518, 3.2)"
         Sha256.hmac key (Encoding.UTF8.GetBytes signed)
 
+    let private header (typ: string) : Json = JObj [ "alg", JStr "HS256"; "typ", JStr typ ]
+
+    /// A token of what `sign` answers for the text to sign (HS256, base64url).
+    let signedBy (sign: Sign) (typ: string) (claims: Json) (answer: Result<string, string> -> unit) : unit =
+        let signed = signingInput (header typ) claims
+        sign signed (Result.map (fun signature -> signed + "." + signature) >> answer)
+
     /// A token signed with HS256; `typ` says what it is for.
     let sign (key: byte[]) (typ: string) (claims: Json) : string =
-        let signed = signingInput (JObj [ "alg", JStr "HS256"; "typ", JStr typ ]) claims
+        let signed = signingInput (header typ) claims
         signed + "." + Base64.encodeUrl (mac key signed)
 
-    /// Header and claims of a token that this key signed with HS256 and that needs nothing more to be understood (`crit`).
-    let verify (key: byte[]) (token: string) : Result<Json * Json, string> =
+    /// What was signed and the signature.
+    let private parts (token: string) : Result<string * string * string, string> =
         match token.Split('.') with
-        | [| header; payload; signature |] ->
-            // the signature first: nothing of the token is looked at before it is known to be ours
-            match Base64.decodeUrl signature with
-            | Some given when Sha256.equal given (mac key (header + "." + payload)) ->
-                match members header with
-                | Some h when Claims.text "alg" h <> Some "HS256" || (Json.field "crit" h).IsSome -> Error "Token is not HS256"
-                | Some h ->
-                    match members payload with
-                    | Some claims -> Ok(h, claims)
-                    | None -> Error "Not a token"
-                | None -> Error "Not a token"
-            | Some _ -> Error "Wrong signature"
-            | None -> Error "Not a token"
+        | [| header; payload; signature |] -> Ok(header, payload, signature)
         | _ -> Error "Not a token"
+
+    /// Header and claims of a token whose signature is good, of an algorithm that needs nothing more to be understood (`crit`).
+    let private read (header: string) (payload: string) : Result<Json * Json, string> =
+        match members header with
+        | Some h when Claims.text "alg" h <> Some "HS256" || (Json.field "crit" h).IsSome -> Error "Token is not HS256"
+        | Some h ->
+            match members payload with
+            | Some claims -> Ok(h, claims)
+            | None -> Error "Not a token"
+        | None -> Error "Not a token"
+
+    // in both: the signature first, nothing of the token is looked at before it is known to be ours
+    /// Header and claims of a token that this key signed with HS256.
+    let verify (key: byte[]) (token: string) : Result<Json * Json, string> =
+        parts token
+        |> Result.bind (fun (header, payload, signature) ->
+            match Base64.decodeUrl signature with
+            | Some given when Sha256.equal given (mac key (header + "." + payload)) -> read header payload
+            | Some _ -> Error "Wrong signature"
+            | None -> Error "Not a token")
+
+    /// `verify` where the key is with whoever checks.  Why it could not be asked is not the caller's to know.
+    let verifyBy (check: Check) (token: string) (answer: Result<Json * Json, string> -> unit) : unit =
+        match parts token with
+        | Error reason -> answer (Error reason)
+        | Ok(header, payload, signature) ->
+            check (header + "." + payload) signature (fun checked' ->
+                answer (
+                    match checked' with
+                    | Ok true -> read header payload
+                    | Ok false -> Error "Wrong signature"
+                    | Error _ -> Error "The token could not be checked"))
 
 module internal Http =
     /// An OAuth error (RFC 6749 5.2), or the object Facebook sends instead.  GitHub sends errors with status 200.

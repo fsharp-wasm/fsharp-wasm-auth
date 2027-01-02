@@ -64,6 +64,19 @@ module internal TokenClaims =
                |> List.map (fun (name, value) -> name, JStr value))
         )
 
+/// What a token says, or why it is not taken; the answer comes to a continuation, because the key is asked elsewhere.
+type Validate = string -> (Result<TokenPayload, string> -> unit) -> unit
+
+/// The tokens of `JwtTokenProvider`, for an application that does not hold its key (`Sign`, `Check`): same rules, same tokens.  `now`: seconds since 1970.
+[<RequireQualifiedAccess>]
+module Token =
+    let validate (check: Check) (issuer: string option) (audience: string option) (now: unit -> int64) : Validate =
+        fun token answer ->
+            Jwt.verifyBy check token (Result.bind (fun (_, claims) -> TokenClaims.read (now ()) issuer audience claims) >> answer)
+
+    let issue (sign: Sign) (issuer: string option) (audience: string option) (payload: TokenPayload) (answer: Result<string, string> -> unit) : unit =
+        Jwt.signedBy sign "JWT" (TokenClaims.write issuer audience payload) answer
+
 /// HS256 JSON Web Tokens (RFC 7519).  A token is taken only when its signature is the one of this key, its header names HS256 and nothing it must be understood by
 /// (`crit`), it has a subject and has not expired, and issuer and audience are the expected ones where they are configured.  `now`: seconds since 1970.
 type JwtTokenProvider(key: byte[], issuer: string option, audience: string option, now: unit -> int64) =

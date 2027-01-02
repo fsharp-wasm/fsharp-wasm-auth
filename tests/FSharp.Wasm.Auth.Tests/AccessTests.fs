@@ -167,4 +167,45 @@ let gate =
             | Ok _ -> failwith "accepted nonsense"
     ]
 
-let suites : Test list = [ identities; tokens; gate ]
+/// What a module host does with a sealed key: signs and checks, and gives the key to nobody.
+let private host (key: byte[]) : Sign * Check =
+    let mac (signed: string) = Base64.encodeUrl (Sha256.hmac key (Encoding.UTF8.GetBytes signed))
+    (fun signed answer -> answer (Ok(mac signed))), (fun signed signature answer -> answer (Ok(mac signed = signature)))
+
+let private answered (call: ('a -> unit) -> unit) : 'a =
+    let mutable got = None
+    call (fun a -> got <- Some a)
+    match got with Some a -> a | None -> failwith "no answer"
+
+let elsewhere =
+    let sign, check = host secret
+    let validate check = Token.validate check None None (fun () -> now)
+    let issued role = match answered (Token.issue sign None None (claimsOf role 300L)) with Ok token -> token | Error why -> failwith why
+    let admins = Gate.unkeyed |> Gate.require (HasRole "admin")
+    let status (check: Check) (headers: (string * string) list) =
+        match answered (Gate.authorizeThen (validate check) admins headers) with
+        | Ok principal -> 200, principal.Identity.Subject
+        | Error refusal -> refusal.Status, refusal.Reason
+    let bearer token = [ "Authorization", "Bearer " + token ]
+    testList "Auth.keyElsewhere" [
+        testCase "the tokens are those of JwtTokenProvider, whichever side signs" <| fun () ->
+            let local = jwt secret None None
+            Expect.equal (local.Validate(issued "admin") |> Result.map (fun p -> p.Subject)) (Ok "ada") "issued there, checked here"
+            Expect.equal (answered (validate check (local.Generate(claimsOf "admin" 300L))) |> Result.map (fun p -> p.Subject)) (Ok "ada") "issued here, checked there"
+        testCase "another key does not check it; what is not a token is not asked about" <| fun () ->
+            let _, other = host (key 'x')
+            Expect.equal (answered (validate other (issued "admin"))) (Error "Wrong signature") "another key"
+            Expect.equal (answered (validate (fun _ _ _ -> failwith "asked") "no.token")) (Error "Not a token") "two parts"
+        testCase "the gate waits for the check: 200, 403 for another role, 401 without a token or with a forged one" <| fun () ->
+            Expect.equal (status check (bearer (issued "admin"))) (200, "ada") "admin"
+            Expect.equal (fst (status check (bearer (issued "reader")))) 403 "role"
+            Expect.equal (fst (status check [])) 401 "no token"
+            let token = issued "admin"
+            Expect.equal (status check (bearer (token.Substring(0, token.Length - 2)))) (401, "Wrong signature") "cut"
+        testCase "why the key could not be asked stays inside; the token's own rules still hold" <| fun () ->
+            let failing : Check = fun _ _ answer -> answer (Error "no secret key k1")
+            Expect.equal (status failing (bearer (issued "admin"))) (401, "The token could not be checked") "no reason of the host"
+            Expect.equal (answered (Token.validate check None None (fun () -> now + 301L) (issued "admin"))) (Error "Token has expired") "expired"
+    ]
+
+let suites : Test list = [ identities; tokens; gate; elsewhere ]

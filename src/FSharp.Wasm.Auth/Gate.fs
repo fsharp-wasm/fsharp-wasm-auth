@@ -44,18 +44,26 @@ module Gate =
     /// Bearer tokens, anonymous callers allowed.
     let create (provider: ITokenProvider) : Gate = { Provider = provider; Extract = bearer; Policy = None }
 
+    /// A gate that trusts no token of its own: there is no key, or the tokens are checked by `authorizeThen`.
+    let unkeyed : Gate =
+        create
+            { new ITokenProvider with
+                member _.Validate(_) = Error "there is no key to check a token with"
+                member _.Generate(_) = "" }
+
     let require (policy: CapabilityCheck) (gate: Gate) : Gate = { gate with Policy = Some policy }
+
+    let private anonymous : Result<Principal, string> = Ok { Identity = Identity.anonymous; Token = None }
+
+    let private principal (payload: TokenPayload) : Principal =
+        let claims = payload.Claims |> Map.toList |> List.map (fun (name, value) -> { Type = name; Value = value })
+        { Identity = Identity.create payload.Subject claims "Bearer"; Token = Some payload }
 
     /// Who is calling; Error: a token was sent and is not valid.
     let verify (gate: Gate) (headers: (string * string) list) : Result<Principal, string> =
         match gate.Extract headers with
-        | None -> Ok { Identity = Identity.anonymous; Token = None }
-        | Some token ->
-            match gate.Provider.Validate token with
-            | Error reason -> Error reason
-            | Ok payload ->
-                let claims = payload.Claims |> Map.toList |> List.map (fun (name, value) -> { Type = name; Value = value })
-                Ok { Identity = Identity.create payload.Subject claims "Bearer"; Token = Some payload }
+        | None -> anonymous
+        | Some token -> gate.Provider.Validate token |> Result.map principal
 
     let private refuse (status: int) (reason: string) : Result<Principal, Refusal> =
         Error
@@ -63,9 +71,8 @@ module Gate =
               Headers = if status = 401 then [ "www-authenticate", "Bearer" ] else []
               Reason = reason }
 
-    /// 401 for a token that is not valid; with a policy, 401 without an identity and 403 for one the policy denies.
-    let authorize (gate: Gate) (headers: (string * string) list) : Result<Principal, Refusal> =
-        match verify gate headers with
+    let private judge (gate: Gate) (caller: Result<Principal, string>) : Result<Principal, Refusal> =
+        match caller with
         | Error reason -> refuse 401 reason
         | Ok principal ->
             match gate.Policy with
@@ -75,6 +82,16 @@ module Gate =
                 | Authorized -> Ok principal
                 | ChallengeRequired -> refuse 401 "Authentication required"
                 | Denied reason -> refuse 403 reason
+
+    /// 401 for a token that is not valid; with a policy, 401 without an identity and 403 for one the policy denies.
+    let authorize (gate: Gate) (headers: (string * string) list) : Result<Principal, Refusal> = judge gate (verify gate headers)
+
+    /// `authorize` with a check that answers later (`Token.validate`) in place of the gate's provider; the gate says where the token is and what
+    /// the caller must be.
+    let authorizeThen (validate: Validate) (gate: Gate) (headers: (string * string) list) (answer: Result<Principal, Refusal> -> unit) : unit =
+        match gate.Extract headers with
+        | None -> answer (judge gate anonymous)
+        | Some token -> validate token (Result.map principal >> judge gate >> answer)
 
     /// The handler behind the gate.  `'Response` is whatever the host answers with (an `Async` of it too).
     let protect
