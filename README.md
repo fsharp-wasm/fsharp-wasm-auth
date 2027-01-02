@@ -21,7 +21,7 @@
 ## Use
 
 ```bash
-dotnet add package FSharp.Wasm.Auth --version 0.2.8-preview
+dotnet add package FSharp.Wasm.Auth --version 0.2.10-preview
 ```
 
 The library opens no socket, reads no clock and draws no random numbers: the application brings them (`Ports`). Under .NET:

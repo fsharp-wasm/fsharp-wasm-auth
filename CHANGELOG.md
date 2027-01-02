@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.2.10-preview] - 2027-01-02
+
+The same package on the platform's 0.2.10-preview, so that an application names one version for all of the platform.
+
 ### Changed
 - 2027-01-02: built and tested with the platform's libraries and compiler 0.2.10-preview.
 
