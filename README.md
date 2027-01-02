@@ -99,12 +99,12 @@ let handler =
 - **In a sign-in, the ID token's signature is not checked:** it comes from the token endpoint over TLS, where OpenID Connect Core 3.1.3.7 (6) lets TLS stand for it. A token from anywhere else goes through `IdToken.verify`, never through `Jwt.unverified`.
 - **An account is `(Issuer, Subject)`.** Join two accounts by email only when `EmailVerified` is true and you trust that provider with it.
 
-## Where it runs (2027-01-01)
+## Where it runs (2027-01-02)
 
 - **.NET:** the 41 tests pass.
-- **WebAssembly GC:** the 38 tests pass (the three with real keys are .NET only) with the compiler 0.2.8-preview, the tool of `.config/dotnet-tools.json` (0.2.3-preview does not compile it).
-- **Packages:** `FwVersion` 0.2.8-preview.
-- **Hosts:** as WebAssembly, the application also needs `Send` and `Random` from its host. A browser has both (public clients; the provider must allow the origin at its token endpoint). A server module has both with `FSharp.Wasm.Server.Host` 0.2.8-preview: `{ Send = Host.send; Now = …; Random = Host.random }`.
+- **WebAssembly GC:** the 38 tests pass (the three with real keys are .NET only) with the compiler 0.2.10-preview, the tool of `.config/dotnet-tools.json` (0.2.3-preview does not compile it).
+- **Packages:** `FwVersion` 0.2.10-preview.
+- **Hosts:** as WebAssembly, the application also needs `Send` and `Random` from its host. A browser has both (public clients; the provider must allow the origin at its token endpoint). A server module has both with `FSharp.Wasm.Server.Host` 0.2.10-preview: `{ Send = Host.send; Now = …; Random = Host.random }`.
 - Tested against ports of its own, not against live accounts of the ten providers.
 
 ## Build and test

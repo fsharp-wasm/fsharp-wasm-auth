@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Changed
+- 2027-01-02: built and tested with the platform's libraries and compiler 0.2.10-preview.
+
 ## [0.2.8-preview] - 2027-01-01
 
 The first release of the package.
